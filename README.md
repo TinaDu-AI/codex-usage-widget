@@ -14,6 +14,8 @@ The widget reads token-count events and thread metadata only. It does not parse 
 - Source labels based on Codex origin: `VSCode`, `Client`, or `Terminal`.
 - Context-window pressure as a percentage, based on latest `input_tokens`.
 - A 7-day local usage bar chart.
+- Automatic retry when Codex briefly replaces or checkpoints its live SQLite database.
+- A clearly marked last-good display while the database reconnects.
 
 ## Install
 
@@ -45,10 +47,12 @@ scripts/uninstall.sh
 
 This widget reads only local files:
 
-- `~/.codex/state_5.sqlite`
+- `~/.codex/state_*.sqlite` (the highest available version)
 - `~/.codex/logs_2.sqlite`
 - `~/.codex/sessions/**/*.jsonl`
 - `~/.codex/archived_sessions/*.jsonl`
+
+It writes two local caches under `~/.codex`: a token-event rollup cache and a last-good display cache. The display cache can include the same recent thread titles already shown by the widget. Both remain local and can be deleted safely while the widget is stopped.
 
 It does not upload data. It does not read credentials. It does not modify Codex settings.
 
