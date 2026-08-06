@@ -145,7 +145,7 @@ export const render = ({ output }) => {
     <div className="cu-head" onMouseDown={startDrag}>
       <span className={`cu-dot ${hot ? "hot" : ""}`}></span>
       <span className="cu-title">Codex Usage</span>
-      <span className="cu-time">{data.now}</span>
+      <span className="cu-time">{data.now}{data.stale ? "*" : ""}</span>
     </div>
 
     <div className="cu-grid">
@@ -175,7 +175,7 @@ export const render = ({ output }) => {
     </div>
 
     <div className="cu-foot">
-      {data.thread_count} threads · logs {fmtBytes(data.log_bytes)}
+      {data.stale ? `Cached · reconnecting` : `${data.thread_count} threads · logs ${fmtBytes(data.log_bytes)}`}
       {hiddenRecent ? <span style={{marginLeft:"6px"}}>+{hiddenRecent}</span> : null}
       <span style={{marginLeft:"auto"}}>local only</span>
     </div>

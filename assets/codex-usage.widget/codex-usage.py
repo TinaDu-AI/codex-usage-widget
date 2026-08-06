@@ -7,13 +7,15 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-STATE = HOME / ".codex" / "state_5.sqlite"
+CODEX_DIR = HOME / ".codex"
+STATE = CODEX_DIR / "state_5.sqlite"
 LOGS = HOME / ".codex" / "logs_2.sqlite"
 ROLLOUT_ROOTS = [
     HOME / ".codex" / "sessions",
     HOME / ".codex" / "archived_sessions",
 ]
 USAGE_CACHE = HOME / ".codex" / "codex-usage-rollup-cache.json"
+DISPLAY_CACHE = CODEX_DIR / "codex-usage-display-cache.json"
 UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 CACHE_VERSION = 6
 ACTIVE_WINDOW_MS = 10 * 60 * 1000
@@ -38,8 +40,56 @@ max(
 """
 
 
-def connect(path):
-    return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=1)
+def state_path():
+    """Follow Codex state DB version bumps without hard-coding one version forever."""
+    candidates = []
+    for path in CODEX_DIR.glob("state_*.sqlite"):
+        match = re.fullmatch(r"state_(\d+)\.sqlite", path.name)
+        if match and path.is_file():
+            candidates.append((int(match.group(1)), path))
+    return max(candidates, default=(0, STATE))[1]
+
+
+def connect(path, attempts=5):
+    """Open a live Codex WAL database through brief replace/checkpoint windows."""
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            if not path.is_file():
+                raise sqlite3.OperationalError(f"database file not found: {path}")
+            db = sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=2)
+            db.execute("select 1")
+            return db
+        except (OSError, sqlite3.OperationalError) as exc:
+            last_error = exc
+            if attempt + 1 < attempts:
+                time.sleep(0.12 * (attempt + 1))
+    raise last_error
+
+
+def load_display_cache(max_age_sec=6 * 60 * 60):
+    try:
+        cached = json.load(DISPLAY_CACHE.open("r", encoding="utf-8"))
+        saved_at = float(cached.pop("_saved_at", 0))
+        if cached.get("ok") and time.time() - saved_at <= max_age_sec:
+            cached["stale"] = True
+            cached["stale_age_sec"] = max(0, int(time.time() - saved_at))
+            cached["now"] = dt.datetime.now().strftime("%H:%M")
+            return cached
+    except Exception:
+        pass
+    return None
+
+
+def save_display_cache(data):
+    try:
+        cached = dict(data)
+        cached["_saved_at"] = time.time()
+        tmp = DISPLAY_CACHE.with_suffix(".tmp")
+        json.dump(cached, tmp.open("w", encoding="utf-8"), ensure_ascii=False)
+        tmp.replace(DISPLAY_CACHE)
+    except Exception:
+        pass
 
 
 def ms(dt_obj):
@@ -260,7 +310,7 @@ def main():
     }
 
     try:
-        db = connect(STATE)
+        db = connect(state_path())
         db.row_factory = sqlite3.Row
         cur = db.cursor()
         strict = strict_usage_rollup(week0)
@@ -356,6 +406,14 @@ def main():
             db.close()
         except Exception:
             pass
+
+    if out.get("ok"):
+        save_display_cache(out)
+    else:
+        cached = load_display_cache()
+        if cached:
+            cached["live_error"] = out.get("error", "")
+            out = cached
 
     print(json.dumps(out, ensure_ascii=False))
 

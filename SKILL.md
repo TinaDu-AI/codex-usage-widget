@@ -9,7 +9,7 @@ description: Install, update, inspect, or uninstall a local-only Übersicht desk
 
 Use this skill to install or maintain a lightweight macOS Übersicht widget for Codex. The widget reads only local Codex files under `~/.codex`:
 
-- `state_5.sqlite` for thread metadata.
+- The highest-version `state_*.sqlite` for thread metadata.
 - `logs_2.sqlite` for local log byte totals.
 - `sessions/**/*.jsonl` and `archived_sessions/*.jsonl` for token-count events, origin labels, and context-window pressure.
 
@@ -55,6 +55,8 @@ This removes only:
 - Source labels prefer rollout `originator`: `codex_vscode` becomes `VSCode`, `Codex Desktop` becomes `Client`, and terminal/CLI-like originators become `Terminal`.
 - The right-side row metric is context-window pressure, calculated from the latest `input_tokens`. It uses a 200K window until a session exceeds that level, then uses a 1M window.
 - The widget never parses message text. Recent rows are filtered only by Codex's local archived state and root-session relationships.
+- Live database opens are retried briefly. If all retries fail, the widget displays its last successful output for up to six hours and marks it as cached while reconnecting.
+- The last-good display cache can contain recent thread titles because those titles are already part of the rendered widget output; it remains under `~/.codex` and is never uploaded.
 - The widget is intentionally best-effort because Codex local storage fields may change between Codex releases.
 
 ## Validate
